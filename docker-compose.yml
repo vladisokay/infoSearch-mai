@@ -1,0 +1,77 @@
+version: "3.9"
+
+services:
+  mongo:
+    image: mongo:7
+    container_name: ir-mongo
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+
+  crawler:
+    build: ./crawler
+    image: infosearch-crawler:latest
+    profiles: ["crawler"]
+    depends_on:
+      - mongo
+    volumes:
+      - ./crawler/config.docker.yaml:/app/config.yaml:ro
+    command: ["python", "-u", "main.py", "--config", "/app/config.yaml"]
+
+  indexer:
+    build: ./search
+    image: infosearch-search:latest
+    profiles: ["tools"]
+    depends_on:
+      - mongo
+    volumes:
+      - index_data:/data
+    entrypoint:
+      - /usr/local/bin/ir_indexer
+      - --mongo-uri
+      - mongodb://mongo:27017
+      - --db
+      - mai_ir_crawler
+      - --collection
+      - documents
+      - --out
+      - /data/index.bin
+      - --zipf-out
+      - /data/zipf.csv
+      - --stem
+      - "1"
+
+  # Web UI: http://localhost:8080
+  web:
+    image: infosearch-search:latest
+    depends_on:
+      - mongo
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - index_data:/data:ro
+    entrypoint:
+      - /usr/local/bin/ir_web
+      - --index
+      - /data/index.bin
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8080"
+
+  cli:
+    image: infosearch-search:latest
+    profiles: ["tools"]
+    volumes:
+      - index_data:/data:ro
+    entrypoint:
+      - /usr/local/bin/ir_search_cli
+      - --index
+      - /data/index.bin
+
+volumes:
+  mongo_data:
+  index_data:

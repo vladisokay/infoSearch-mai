@@ -1,0 +1,184 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[T2A]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[russian]{babel}
+
+\usepackage{geometry}
+\geometry{margin=2.5cm}
+
+\usepackage{setspace}
+\usepackage{indentfirst}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{caption}
+
+\setlength{\parskip}{0pt}
+\setlength{\parindent}{1.25cm}
+
+\begin{document}
+\thispagestyle{empty}
+
+\begin{center}
+\textbf{МОСКОВСКИЙ АВИАЦИОННЫЙ ИНСТИТУТ}\\
+\textbf{(НАЦИОНАЛЬНЫЙ ИССЛЕДОВАТЕЛЬСКИЙ УНИВЕРСИТЕТ)}
+\end{center}
+
+\vspace{2.2cm}
+
+\begin{center}
+\textbf{Институт №8 «Компьютерные науки и прикладная математика»}
+\end{center}
+
+\vspace{3.0cm}
+
+\begin{center}
+{\Large \textbf{Лабораторные работа}}\\[0.4cm]
+{\Large \textbf{по курсу «Информационный поиск»}}
+\end{center}
+
+\vspace{4.0cm}
+
+\begin{flushleft}
+Выполнил: Малов Владислав Сергеевич\\
+Группа: М8О-403Б-22\\
+Преподаватель: Кухтичев Антон Алексеевич
+\end{flushleft}
+
+\vfill
+
+\begin{center}
+Москва, 2025
+\end{center}
+
+\newpage
+
+\section*{1. Описание проекта}
+
+Проект реализует полный цикл информационного поиска для учебной коллекции документов: сбор HTML-страниц краулером, сохранение в MongoDB, построение булевого инвертированного индекса и выполнение булевых запросов через CLI и WEB-интерфейс.
+
+Источники корпуса: Habr (habr.com) и Linux.org.ru. Документы на русском языке, сохранены в виде raw HTML и метаданных краулинга (URL, дата, ETag/Last-Modified, хэш содержимого, источник).
+
+\section*{2. Состав и структура репозитория}
+
+Репозиторий разделён на две части: \texttt{crawler/} и \texttt{search/} (C++ индексатор + WEB + CLI). Запуск выполняется через Docker Compose.
+
+Основные сервисы Docker Compose:
+
+\begin{itemize}[label=•, leftmargin=1.2em]
+\item \texttt{mongo} -MongoDB 7 (порт 27017);
+\item \texttt{crawler} -краулер;
+\item \texttt{indexer} -построение индекса и Zipf-статистики (профиль \texttt{tools});
+\item \texttt{web} -веб-интерфейс поиска (порт 8080);
+\item \texttt{cli} -CLI-поиск (профиль \texttt{tools}).
+\end{itemize}
+
+\section*{3. Корпус документов}
+
+Корпус формируется краулером и хранится в MongoDB в базе \texttt{mai\_ir\_crawler}, коллекция \texttt{documents}. Каждый документ содержит, как минимум, следующие поля: \texttt{url}, \texttt{raw\_html}, \texttt{crawl\_date}, \texttt{content\_hash}, \texttt{source}/\texttt{source\_name} и технические поля кэширования (\texttt{etag}, \texttt{last\_modified}).
+
+Для текущего корпуса было собрано 31\,970 документов. Источники представлены преимущественно статьями/публикациями и обсуждениями, что даёт разнообразный текст (естественный язык + фрагменты кода).
+
+\section*{4. Краулер}
+
+Краулер реализован на Python и использует MongoDB для хранения как результатов, так и состояния обхода. Поддерживаются:
+
+\begin{itemize}[label=•, leftmargin=1.2em]
+\item ограничение доменов и URL-масок (allow-regex);
+\item пауза между запросами, лимит глубины/страниц;
+\item повторный обход с учётом \texttt{ETag}/\texttt{Last-Modified} и хэша контента;
+\item сохранение сырых HTML-страниц для последующей чистки и индексации.
+\end{itemize}
+
+В Docker-окружении краулер использует соединение \texttt{mongodb://mongo:27017/}.
+
+\section*{5. Индексация и токенизация}
+
+Индексатор реализован на C++. На вход подаются документы из MongoDB, из HTML извлекается текст, затем выполняется токенизация и  стемминг. Далее строится булев инвертированный индекс (термин → список документов).
+
+Правила токенизации (реализация):
+
+\begin{itemize}[label=•, leftmargin=1.2em]
+\item текст нормализуется к нижнему регистру;
+\item токен -непрерывная последовательность букв/цифр Unicode;
+\item дефис и апостроф допускаются внутри токена, если стоят между буквенно-цифровыми символами;
+\item управляющие/служебные символы удаляются, повторные пробелы схлопываются.
+\end{itemize}
+
+Замеры производительности индексатора (команда ir\_indexer, параметр --limit):
+
+\begin{center}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{r r r r r r r}
+\toprule
+Docs & Terms & Tokens & Avg token len & Input, KB & Elapsed, s & Speed, KB/s\\
+\midrule
+1000  & 146513 & 2227315  & 6.02374 & 263571  & 3.06245  & 86065.3\\
+5000  & 410598 & 10302672 & 5.82110 & 1137150 & 17.75160 & 64059.0\\
+10000 & 674880 & 20539343 & 5.91620 & 2527190 & 29.22350 & 86478.0\\
+18970 & 836181 & 37874516 & 5.54263 & 3589830 & 64.21350 & 55904.6\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\vspace{0.3cm}
+
+Графики зависимости времени и скорости индексирования от объёма входных данных приведены ниже.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{img/perf_time_vs_size.png}
+  \caption{Зависимость времени построения индекса от объёма входных данных.}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{img/perf_speed.png}
+  \caption{Зависимость скорости токенизации+индексации от объёма входных данных.}
+\end{figure}
+
+\section*{6. Закон Ципфа}
+
+На первых рангах ожидаемо находятся служебные слова русского языка (и, в, на). Для улучшения качества поиска такие слова могут исключаться через стоп-лист.
+
+\section*{7. Булев поиск}
+
+Поисковая подсистема поддерживает булевы операторы and, or, not и скобки. Вычисление запроса выполняется над postings-списками: пересечение (AND), объединение (OR) и разность (NOT). Приоритет операторов: NOT > AND > OR, скобки меняют порядок вычисления.
+
+Реализованы два интерфейса:
+
+\begin{itemize}[label=•, leftmargin=1.2em]
+\item WEB-интерфейс на порту 8080 (форма поиска и HTML-выдача);
+\item CLI-интерфейс.
+\end{itemize}
+
+\section*{8. Примеры работы WEB-интерфейса}
+
+Ниже приведены примеры выполнения запросов и выдачи результатов.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{img/web_results_1.png}
+  \caption{Пример булевого запроса: (linux or windows) and (rust and not python).}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{img/web_results_2.png}
+  \caption{Пример булевого запроса: chatgpt and not deepseek.}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{img/web_results_3.png}
+  \caption{Пример простого запроса: Маи.}
+\end{figure}
+
+\section*{9. Вывод}
+
+В ходе работы реализован полный пайплайн информационного поиска: сбор корпуса (краулер), построение инвертированного булевого индекса и выполнение булевых запросов через WEB и CLI. Проведены замеры производительности индексирования на различных объёмах входных данных, а также подготовлена статистика для анализа закона Ципфа.
+
+\end{document}

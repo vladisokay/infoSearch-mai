@@ -1,0 +1,54 @@
+db:
+  connection_string: "mongodb://mongo:27017/"
+  database_name: "mai_ir_crawler"
+  doc_collection: "documents"
+  frontier_collection: "url_frontier"
+
+logic:
+  user_agent: "MAI-IR-Bot/1.0 (IR Lab; contact: you@example.com)"
+  base_delay_sec: 1.5
+  re_crawl_interval_sec: 604800
+  max_retries: 5
+  retry_backoff_sec: 600
+  sleep_on_empty_frontier_sec: 15
+  max_pages_total: 0
+  send_conditional_headers: true
+
+  store_all_pages: false
+  store_allow_regex:
+    - "^https://habr\.com/ru/(articles|post|news)/\d+/?$"
+    - "^https://habr\.com/ru/(company|companies)/[^/]+/(blog|articles|news)/\d+/?$"
+    - "^https://linux\.org\.ru/forum/[^/]+/\d+.*$"
+    - "^https://linux\.org\.ru/(news|articles|gallery)/\d+.*$"
+
+  allow_domains:
+    - "habr.com"
+    - "linux.org.ru"
+
+  seed_urls:
+    - "https://habr.com/ru/all/"
+    - "https://linux.org.ru/forum/"
+    - "https://linux.org.ru/news/"
+    - "https://linux.org.ru/articles/"
+    - "https://linux.org.ru/gallery/"
+
+  rules:
+    habr.com:
+      allow_regex:
+        - "^https://habr\.com/ru/"
+      disallow_regex:
+        - "^https://habr\.com/ru/auth/"
+        - "^https://habr\.com/ru/users/"
+        - "^https://habr\.com/ru/search/"
+        - "^https://habr\.com/ru/tags/"
+        - "^https://habr\.com/ru/flows/"
+        - "^https://habr\.com/ru/top/"
+        - "^https://habr\.com/ru/megapost/"
+        - "^https://habr\.com/ru/sandbox/"
+
+    linux.org.ru:
+      allow_regex:
+        - "^https://linux\.org\.ru/(forum|news|articles|gallery|tracker)/"
+      disallow_regex:
+        - "^https://linux\.org\.ru/(people|register|login|logout|wiki)/"
+        - "^https://linux\.org\.ru/search\b"

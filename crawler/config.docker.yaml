@@ -1,0 +1,76 @@
+db:
+  connection_string: "mongodb://mongo:27017/"
+  database_name: "mai_ir_crawler"
+  doc_collection: "documents"
+  frontier_collection: "url_frontier"
+
+logic:
+  # Укажите контакт, чтобы это выглядело корректно для админов сайтов.
+  user_agent: "MAI-IR-Bot/1.0 (IR Lab; contact: you@example.com)"
+
+  # Пауза между запросами к одному хосту
+  base_delay_sec: 1.5
+
+  # Переобкачка: раз в 7 дней проверяем документы снова
+  re_crawl_interval_sec: 604800
+
+  # Поведение при ошибках
+  max_retries: 5
+  retry_backoff_sec: 600
+
+  sleep_on_empty_frontier_sec: 15
+
+  # 0 => без лимита 
+  max_pages_total: 0
+
+  # Отправлять If-None-Match / If-Modified-Since (ETag/Last-Modified), если есть
+  send_conditional_headers: true
+
+  # Сохраняем в коллекцию documents ТОЛЬКО контентные страницы (статьи/треды).
+  # Листинги/навигационные страницы тоже будут скачиваться, но не будут сохраняться как документы.
+  store_all_pages: false
+  store_allow_regex:
+    # Habr: статьи/посты/новости
+    - "^https://habr\\.com/ru/(articles|post|news)/\\d+/?$"
+    # Habr: корпоративные блоги/статьи/новости компаний
+    - "^https://habr\\.com/ru/(company|companies)/[^/]+/(blog|articles|news)/\\d+/?$"
+
+    # LOR: темы форума (включая страницы комментариев)
+    - "^https://linux\\.org\\.ru/forum/[^/]+/\\d+.*$"
+    # LOR: новости/статьи/галерея
+    - "^https://linux\\.org\\.ru/(news|articles|gallery)/\\d+.*$"
+
+  # Домены, на которые разрешено ходить
+  allow_domains:
+    - "habr.com"
+    - "linux.org.ru"
+
+  # Стартовые URL. Дальше парсер сам найдёт пагинацию и ссылки.
+  seed_urls:
+    - "https://habr.com/ru/all/"
+    - "https://linux.org.ru/forum/"
+    - "https://linux.org.ru/news/"
+    - "https://linux.org.ru/articles/"
+    - "https://linux.org.ru/gallery/"
+
+  # Ограничение ссылок 
+  rules:
+    habr.com:
+      allow_regex:
+        - "^https://habr\\.com/ru/"
+      disallow_regex:
+        - "^https://habr\\.com/ru/auth/"
+        - "^https://habr\\.com/ru/users/"
+        - "^https://habr\\.com/ru/search/"
+        - "^https://habr\\.com/ru/tags/"
+        - "^https://habr\\.com/ru/flows/"
+        - "^https://habr\\.com/ru/top/"
+        - "^https://habr\\.com/ru/megapost/"
+        - "^https://habr\\.com/ru/sandbox/"
+
+    linux.org.ru:
+      allow_regex:
+        - "^https://linux\\.org\\.ru/(forum|news|articles|gallery|tracker)/"
+      disallow_regex:
+        - "^https://linux\\.org\\.ru/(people|register|login|logout|wiki)/"
+        - "^https://linux\\.org\\.ru/search\\b"
